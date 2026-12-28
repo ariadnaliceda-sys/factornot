@@ -7,20 +7,32 @@ st.title("Control de Facturación")
 archivo_subido = st.file_uploader("Subí tu archivo Excel", type=["xlsx", "xls"])
 
 if archivo_subido is not None:
-    df = pd.read_excel(archivo_subido)
-
-    # Limpiamos espacios extra en los nombres de las columnas por las dudas
-    df.columns = df.columns.astype(str).str.strip()
-
     col_venta = "# de venta"
     col_factura = "Factura adjunta"
 
-    if col_venta not in df.columns or col_factura not in df.columns:
+    # 1. Leemos las primeras filas sin encabezado para detectar dónde empieza la tabla
+    preview = pd.read_excel(archivo_subido, header=None, nrows=20)
+    fila_encabezado = None
+
+    for idx, row in preview.iterrows():
+        valores = [str(v).strip() for v in row.values if pd.notna(v)]
+        if col_venta in valores and col_factura in valores:
+            fila_encabezado = idx
+            break
+
+    if fila_encabezado is None:
         st.error(
-            f"No se encontraron las columnas '{col_venta}' y/o '{col_factura}'. "
-            f"Columnas detectadas: {list(df.columns)}"
+            f"No se encontraron las columnas '{col_venta}' y '{col_factura}' en las primeras 20 filas."
         )
     else:
+        # 2. Volvemos a leer el archivo usando la fila exacta como encabezado
+        archivo_subido.seek(0)
+        df = pd.read_excel(archivo_subido, header=fila_encabezado)
+        df.columns = df.columns.astype(str).str.strip()
+
+        # Eliminamos filas donde no haya número de venta
+        df = df[df[col_venta].notna()].copy()
+
         resultado = pd.DataFrame({
             "# de venta": df[col_venta].astype(str),
             "Estado": df[col_factura].apply(
