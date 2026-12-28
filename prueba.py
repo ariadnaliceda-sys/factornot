@@ -10,7 +10,7 @@ if archivo_subido is not None:
     col_venta = "# de venta"
     col_factura = "Factura adjunta"
 
-    # 1. Leemos las primeras filas sin encabezado para detectar dónde empieza la tabla
+    # 1. Detecta automáticamente en qué fila están los encabezados
     preview = pd.read_excel(archivo_subido, header=None, nrows=20)
     fila_encabezado = None
 
@@ -25,22 +25,28 @@ if archivo_subido is not None:
             f"No se encontraron las columnas '{col_venta}' y '{col_factura}' en las primeras 20 filas."
         )
     else:
-        # 2. Volvemos a leer el archivo usando la fila exacta como encabezado
+        # 2. Lee el archivo usando la fila exacta como encabezado
         archivo_subido.seek(0)
         df = pd.read_excel(archivo_subido, header=fila_encabezado)
         df.columns = df.columns.astype(str).str.strip()
 
-        # Eliminamos filas donde no haya número de venta
+        # Eliminamos filas vacías sin número de venta
         df = df[df[col_venta].notna()].copy()
+
+        def clasificar_estado(valor):
+            if pd.isna(valor):
+                return "Sin facturar"
+            texto = str(valor).strip().lower()
+            if texto == "" or texto == "factura no adjunta":
+                return "Sin facturar"
+            return "Facturado"
 
         resultado = pd.DataFrame({
             "# de venta": df[col_venta].astype(str),
-            "Estado": df[col_factura].apply(
-                lambda x: "Facturado" if pd.notna(x) and str(x).strip() != "" else "Sin facturar"
-            )
+            "Estado": df[col_factura].apply(clasificar_estado)
         })
 
-        # Métricas rápidas arriba
+        # Métricas rápidas
         col1, col2, col3 = st.columns(3)
         col1.metric("Total de ventas", len(resultado))
         col2.metric("Facturadas", (resultado["Estado"] == "Facturado").sum())
@@ -49,7 +55,7 @@ if archivo_subido is not None:
         # Tabla limpia
         st.dataframe(resultado, use_container_width=True)
 
-        # Vista en texto con formato "# de venta -- Estado"
+        # Vista en texto: "# de venta -- Estado"
         with st.expander("Ver como lista de texto"):
             texto = "\n".join(
                 f"{row['# de venta']} -- {row['Estado']}"
